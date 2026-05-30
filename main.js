@@ -1,4 +1,5 @@
 const { app, BrowserWindow, ipcMain, protocol, nativeImage, dialog } = require('electron');
+
 const path = require('path');
 const fs = require('fs');
 const https = require('https');
@@ -39,10 +40,15 @@ async function initDB(overridePath) {
   const settings = loadSettings();
   const dbPath = overridePath
     || settings.dbPath
-    || process.env.LANCEDB_PATH
-    || path.join(app.getPath('userData'), 'data', 'cards.lance');
+    || process.env.LANCEDB_PATH;
+
+  if (!dbPath) {
+    throw new Error('No database path configured. Please set the database path in Settings.');
+  }
+
   const dbDir = path.dirname(dbPath);
   const tableName = path.basename(dbPath).replace('.lance', '');
+
   db = await lancedb.connect(dbDir);
   cardsTable = await db.openTable(tableName);
 }
@@ -50,6 +56,7 @@ async function initDB(overridePath) {
 function createWindow() {
   const iconPath = path.join(__dirname, 'renderer', 'symbols', 'UR.png');
   const icon = nativeImage.createFromPath(iconPath);
+
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
@@ -60,6 +67,7 @@ function createWindow() {
       contextIsolation: true,
     },
   });
+
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
 
@@ -78,8 +86,15 @@ app.whenReady().then(async () => {
     }
   });
 
-  await initDB();
+  try {
+    await initDB();
+  } catch (err) {
+    console.warn('No DB loaded on startup:', err.message);
+    // App continues — user can set path via Settings
+  }
+
   createWindow();
+
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
@@ -90,6 +105,7 @@ app.on('window-all-closed', () => {
 });
 
 // ── settings ───────────────────────────────────────────────────────────────────
+
 ipcMain.handle('settings:get', () => loadSettings());
 
 ipcMain.handle('settings:set', async (_event, settings) => {
@@ -108,21 +124,27 @@ ipcMain.handle('dialog:openDirectory', async () => {
 });
 
 // ── search:text ────────────────────────────────────────────────────────────────
+
 ipcMain.handle('search:text', async (_event, { query, filters = {} }) => {
+  if (!cardsTable) return { error: 'No database configured. Please set the database path in Settings.' };
   try {
     let q = cardsTable.search(query).limit(50);
 
     const conditions = [];
+
     if (filters.colors && filters.colors.length > 0) {
       const colorChecks = filters.colors.map(c => `array_has(color_identity, '${c}')`);
       conditions.push('(' + colorChecks.join(' OR ') + ')');
     }
+
     if (filters.type) {
       conditions.push(`type_line LIKE '%${filters.type.replace(/'/g, "''")}%'`);
     }
+
     if (filters.rarity) {
       conditions.push(`rarity = '${filters.rarity.replace(/'/g, "''")}'`);
     }
+
     if (conditions.length > 0) {
       q = q.where(conditions.join(' AND '));
     }
@@ -135,14 +157,17 @@ ipcMain.handle('search:text', async (_event, { query, filters = {} }) => {
 });
 
 // ── search:similar ─────────────────────────────────────────────────────────────
+
 ipcMain.handle('search:similar', async (_event, { id, embeddingType, limit = 10 }) => {
+  if (!cardsTable) return { error: 'No database configured. Please set the database path in Settings.' };
   try {
     const colMap = {
-      oracle:   'oracle_vector',
-      flavor:   'flavor_vector',
+      oracle: 'oracle_vector',
+      flavor: 'flavor_vector',
       mechanic: 'mechanic_vector',
-      combo:    'combo_vector',
+      combo: 'combo_vector',
     };
+
     const vectorCol = colMap[embeddingType];
     if (!vectorCol) return { error: `Unknown embedding type: ${embeddingType}` };
 
@@ -154,13 +179,13 @@ ipcMain.handle('search:similar', async (_event, { id, embeddingType, limit = 10 
       .toArray();
 
     if (!rows.length) return { error: `Card not found: ${id}` };
+
     const queryVector = rows[0][vectorCol];
     if (!queryVector) return { error: `No ${embeddingType} vector for this card` };
 
     const safeName = rows[0].face_name.replace(/'/g, "''");
     const safeFlavorText = (rows[0].flavor_text || '').replace(/'/g, "''");
 
-    // For flavor: exclude same name+flavor combo. For others: exclude same name entirely.
     const excludeFilter = embeddingType === 'flavor'
       ? `NOT (face_name = '${safeName}' AND flavor_text = '${safeFlavorText}')`
       : `face_name != '${safeName}'`;
@@ -190,7 +215,9 @@ ipcMain.handle('search:similar', async (_event, { id, embeddingType, limit = 10 
 });
 
 // ── search:combo ───────────────────────────────────────────────────────────────
+
 ipcMain.handle('search:combo', async (_event, { oracleText, limit = 10 }) => {
+  if (!cardsTable) return { error: 'No database configured. Please set the database path in Settings.' };
   const { encodeComboQuery } = require('./src/embeddings');
   try {
     const vector = await encodeComboQuery(oracleText);
@@ -206,7 +233,9 @@ ipcMain.handle('search:combo', async (_event, { oracleText, limit = 10 }) => {
 });
 
 // ── card:get ───────────────────────────────────────────────────────────────────
+
 ipcMain.handle('card:get', async (_event, id) => {
+  if (!cardsTable) return { error: 'No database configured. Please set the database path in Settings.' };
   try {
     const rows = await cardsTable
       .query()
@@ -221,14 +250,13 @@ ipcMain.handle('card:get', async (_event, id) => {
 });
 
 // ── image:get ──────────────────────────────────────────────────────────────────
+
 ipcMain.handle('image:get', async (_event, id, uri) => {
   if (!uri) return null;
   const cacheDir = path.join(app.getPath('userData'), 'image-cache');
   fs.mkdirSync(cacheDir, { recursive: true });
   const cachePath = path.join(cacheDir, `${id}.jpg`);
-
   if (fs.existsSync(cachePath)) return cachePath;
-
   try {
     await downloadFile(uri, cachePath);
     return cachePath;
