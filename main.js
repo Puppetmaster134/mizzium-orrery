@@ -50,8 +50,10 @@ async function initDB(overridePath) {
   const settings = loadSettings();
   const dbPath = overridePath
     || settings.dbPath
-    || process.env.LANCEDB_PATH
-    || path.join(app.getAppPath(), 'data', 'cards.lance');
+    || process.env.LANCEDB_PATH;
+
+  if (!dbPath) throw new Error('No database path configured. Please set the database path in Settings.');
+
   const dbDir = path.dirname(dbPath);
   const base = path.basename(dbPath).replace('.lance', '');
   db = await lancedb.connect(dbDir);
@@ -85,10 +87,7 @@ protocol.registerSchemesAsPrivileged([
 
 app.whenReady().then(async () => {
   protocol.handle('cardimg', (request) => {
-    // request.url is e.g. cardimg:///home/user/... or cardimg://C:/Users/...
-    // Convert to a proper file URL and let Electron resolve it
     const raw = decodeURIComponent(request.url.slice('cardimg://'.length));
-    // On Windows raw may be /C:/Users/... — normalize to C:/Users/...
     const filePath = raw.replace(/^\/([A-Za-z]:)/, '$1');
     try {
       const data = fs.readFileSync(filePath);
@@ -98,7 +97,12 @@ app.whenReady().then(async () => {
     }
   });
 
-  await initDB();
+  try {
+    await initDB();
+  } catch (err) {
+    console.warn('No DB loaded on startup:', err.message);
+  }
+
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -111,7 +115,6 @@ app.on('window-all-closed', () => {
 
 // ── helpers ────────────────────────────────────────────────────────────────────
 
-// Fetch one card row by id from the cards (metadata) table
 async function fetchCardById(id) {
   const rows = await tables.cards
     .query()
@@ -121,7 +124,6 @@ async function fetchCardById(id) {
   return rows[0] ? serializeRow(rows[0]) : null;
 }
 
-// Fetch best card row for a face_name (first by id sort — stable canonical)
 async function fetchCardByName(faceName) {
   const safe = faceName.replace(/'/g, "''");
   const rows = await tables.cards
@@ -132,7 +134,6 @@ async function fetchCardByName(faceName) {
   return rows[0] ? serializeRow(rows[0]) : null;
 }
 
-// Fetch vector row from an embedding table by face_name
 async function fetchVectorByName(tbl, faceName, extraFields = []) {
   const safe = faceName.replace(/'/g, "''");
   const rows = await tbl
@@ -144,7 +145,6 @@ async function fetchVectorByName(tbl, faceName, extraFields = []) {
   return rows[0] || null;
 }
 
-// ANN search on a vector table, exclude a set of face_names, return top N
 async function annSearch(tbl, vector, excludeNames, limit) {
   const exclusions = excludeNames
     .map(n => `face_name != '${n.replace(/'/g, "''")}'`)
@@ -174,6 +174,7 @@ ipcMain.handle('dialog:openDirectory', async () => {
 
 // ── search:text ────────────────────────────────────────────────────────────────
 ipcMain.handle('search:text', async (_event, { query, filters = {} }) => {
+  if (!tables.cards) return { error: 'No database configured. Please set the database path in Settings.' };
   try {
     let q = tables.cards.search(query).limit(50);
     const conditions = [];
@@ -196,6 +197,7 @@ ipcMain.handle('search:text', async (_event, { query, filters = {} }) => {
 
 // ── search:similar ─────────────────────────────────────────────────────────────
 ipcMain.handle('search:similar', async (_event, { id, embeddingType, limit = 10 }) => {
+  if (!tables.cards) return { error: 'No database configured. Please set the database path in Settings.' };
   try {
     if (embeddingType === 'ability') return searchByAbility(id, limit);
 
@@ -210,11 +212,9 @@ ipcMain.handle('search:similar', async (_event, { id, embeddingType, limit = 10 
       embeddingType === 'flavor' ? ['flavor_text'] : []);
     if (!vectorRow) return { error: `No ${embeddingType} vector for this card` };
 
-    // For flavor: exclude exact (name, flavor_text) pair; for others: exclude by name
     const excludeNames = embeddingType === 'flavor' ? [] : [card.face_name];
     let results = await annSearch(tbl, vectorRow[VECTOR_COL], excludeNames, limit * 10);
 
-    // For flavor: additionally filter out exact same flavor_text
     if (embeddingType === 'flavor') {
       const origFlavor = vectorRow.flavor_text || '';
       results = results.filter(r =>
@@ -222,7 +222,6 @@ ipcMain.handle('search:similar', async (_event, { id, embeddingType, limit = 10 
       );
     }
 
-    // Dedupe by face_name (flavor: by face_name+flavor_text)
     const seen = new Set([card.face_name]);
     const deduped = [];
     for (const r of results) {
@@ -235,7 +234,6 @@ ipcMain.handle('search:similar', async (_event, { id, embeddingType, limit = 10 
       if (deduped.length >= limit) break;
     }
 
-    // Join back to cards table for metadata
     const out = [];
     for (const r of deduped) {
       const cardData = await fetchCardByName(r.face_name);
@@ -263,7 +261,7 @@ async function searchByAbility(id, limit) {
 
   if (!abilityRows.length) return { error: 'No abilities found for this card.' };
 
-  const scoreMap = new Map(); // face_name -> { score, matched_ability }
+  const scoreMap = new Map();
 
   for (const abilityRow of abilityRows) {
     const results = await tables.abilities
@@ -303,6 +301,7 @@ async function searchByAbility(id, limit) {
 
 // ── card:getPrintings ──────────────────────────────────────────────────────────
 ipcMain.handle('card:getPrintings', async (_event, faceName) => {
+  if (!tables.cards) return { error: 'No database configured. Please set the database path in Settings.' };
   try {
     const safe = faceName.replace(/'/g, "''");
     const rows = await tables.cards
@@ -318,6 +317,7 @@ ipcMain.handle('card:getPrintings', async (_event, faceName) => {
 
 // ── card:get ───────────────────────────────────────────────────────────────────
 ipcMain.handle('card:get', async (_event, id) => {
+  if (!tables.cards) return { error: 'No database configured. Please set the database path in Settings.' };
   try {
     return await fetchCardById(id);
   } catch (err) {
