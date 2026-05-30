@@ -1,0 +1,38 @@
+{
+  "name": "mizzium-orrery",
+  "version": "1.0.0",
+  "description": "Magic: The Gathering card search and similarity explorer",
+  "author": "bdzimmerman91@gmail.com",
+  "main": "main.js",
+  "scripts": {
+    "start": "cross-env LD_LIBRARY_PATH=node_modules/electron/dist electron .",
+    "build": "electron-builder"
+  },
+  "build": {
+    "appId": "com.mizzium.mtg-app",
+    "productName": "Mizzium Orrery",
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**",
+      "renderer/**",
+      "data/**"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "renderer/symbols/UR.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  },
+  "dependencies": {
+    "@lancedb/lancedb": "0.30.0"
+  },
+  "devDependencies": {
+    "cross-env": "^7.0.3",
+    "electron": "^42.3.0",
+    "electron-builder": "^26.8.1"
+  }
+}
