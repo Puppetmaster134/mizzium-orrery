@@ -1,13 +1,14 @@
 let selectedCardId = null;
-let queryCard = null; // the card whose image is shown when no sim result is focused
+
 
 const searchInput   = document.getElementById('search-input');
 const searchBtn     = document.getElementById('search-btn');
 const resultsList   = document.getElementById('results-list');
 
-const cardImage       = document.getElementById('card-image');
-const cardImageWrap   = document.getElementById('card-image-wrap');
-const cardPlaceholder = document.getElementById('card-image-placeholder');
+// Query card (middle pane)
+const cardImage        = document.getElementById('card-image');
+const cardPlaceholder  = document.getElementById('card-image-placeholder');
+const printingSelect   = document.getElementById('printing-select');
 const cardName        = document.getElementById('card-name');
 const cardMana        = document.getElementById('card-mana');
 const cardType        = document.getElementById('card-type');
@@ -15,12 +16,20 @@ const cardOracle      = document.getElementById('card-oracle');
 const cardFlavor      = document.getElementById('card-flavor');
 const cardStats       = document.getElementById('card-stats');
 
+// Result card (right pane)
+const resultImage       = document.getElementById('result-image');
+const resultPlaceholder = document.getElementById('result-image-placeholder');
+const resultName        = document.getElementById('result-name');
+const resultMana        = document.getElementById('result-mana');
+const resultType        = document.getElementById('result-type');
+const resultOracle      = document.getElementById('result-oracle');
+const resultFlavor      = document.getElementById('result-flavor');
+const resultStats       = document.getElementById('result-stats');
+
 const embedType      = document.getElementById('embed-type');
 const resultCount    = document.getElementById('result-count');
 const similarBtn     = document.getElementById('similar-btn');
-const comboNote      = document.getElementById('combo-note');
 const simResults     = document.getElementById('similarity-results');
-const collapseDupes  = document.getElementById('collapse-dupes');
 
 
 async function doSearch() {
@@ -32,11 +41,8 @@ async function doSearch() {
     resultsList.textContent = `Error: ${res.error}`;
     return;
   }
-  let cards = res || [];
-  if (collapseDupes.checked) {
-    const seen = new Set();
-    cards = cards.filter(c => seen.has(c.face_name) ? false : seen.add(c.face_name));
-  }
+  const seen = new Set();
+  const cards = (res || []).filter(c => seen.has(c.face_name) ? false : seen.add(c.face_name));
   renderResultsList(cards);
 }
 
@@ -51,10 +57,8 @@ function renderResultsList(cards) {
     item.className = 'result-item';
     item.dataset.id = card.id;
     item.innerHTML =
-      `<span class="r-set">${esc(card.set_code.toUpperCase())}</span>` +
-      `<span class="r-name">${esc(card.face_name)}</span>` +
-      `<span class="r-type">${esc(card.type_line)}</span>` +
-      `<span class="r-mana">${renderMana(card.mana_cost)}</span>`;
+      `<div class="r-name">${esc(card.face_name)}</div>` +
+      `<div class="r-bottom"><span class="r-type">${esc(card.type_line)}</span><span class="r-mana">${renderMana(card.mana_cost)}</span></div>`;
     item.addEventListener('click', () => selectCard(card.id));
     resultsList.appendChild(item);
   }
@@ -73,9 +77,9 @@ async function selectCard(id) {
 
   cardName.textContent  = card.face_name || '';
   cardMana.innerHTML    = renderMana(card.mana_cost);
-  cardType.textContent   = card.type_line || '';
-  cardOracle.innerHTML = renderMana(esc(card.oracle_text || ''));
-  cardFlavor.innerHTML = renderMana(esc(card.flavor_text || ''));
+  cardType.textContent  = card.type_line || '';
+  cardOracle.innerHTML  = renderMana(esc(card.oracle_text || ''));
+  cardFlavor.innerHTML  = renderMana(esc(card.flavor_text || ''));
   cardFlavor.style.display = card.flavor_text ? '' : 'none';
 
   const parts = [];
@@ -83,35 +87,74 @@ async function selectCard(id) {
   if (card.loyalty != null) parts.push(`Loyalty: ${card.loyalty}`);
   cardStats.textContent = parts.join('  ');
 
-  queryCard = card;
-  await showImage(card);
+  await loadImage(card, cardImage, cardPlaceholder);
 
+  // Populate printing selector
+  const printings = await window.api.getPrintings(card.face_name);
+  printingSelect.innerHTML = '';
+  if (!printings || printings.error || printings.length <= 1) {
+    printingSelect.classList.add('hidden');
+  } else {
+    printingSelect.classList.remove('hidden');
+    for (const p of printings) {
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = `${p.set_code.toUpperCase()} — ${p.rarity}`;
+      opt.dataset.imageUri = p.image_uri || '';
+      if (p.id === card.id) opt.selected = true;
+      printingSelect.appendChild(opt);
+    }
+  }
+
+  clearResultPane();
   simResults.innerHTML = '';
 }
 
-async function showImage(card) {
-  cardImage.src = '';
-  cardImage.style.display = 'none';
-  cardPlaceholder.style.display = '';
+async function loadImage(card, imgEl, placeholderEl) {
+  imgEl.src = '';
+  imgEl.style.display = 'none';
+  placeholderEl.style.display = '';
 
   if (card && card.image_uri) {
     const localPath = await window.api.getImage(card.id, card.image_uri);
     if (localPath) {
-      cardImage.src = `cardimg://${localPath}`;
-      cardImage.style.display = 'block';
-      cardPlaceholder.style.display = 'none';
+      imgEl.src = `cardimg://${localPath}`;
+      imgEl.style.display = 'block';
+      placeholderEl.style.display = 'none';
     }
   }
 }
 
+function clearResultPane() {
+  resultImage.src = '';
+  resultImage.style.display = 'none';
+  resultPlaceholder.style.display = '';
+  resultName.textContent = '';
+  resultMana.innerHTML = '';
+  resultType.textContent = '';
+  resultOracle.innerHTML = '';
+  resultFlavor.innerHTML = '';
+  resultStats.textContent = '';
+}
+
+async function showResult(card) {
+  resultName.textContent  = card.face_name || '';
+  resultMana.innerHTML    = renderMana(card.mana_cost);
+  resultType.textContent  = card.type_line || '';
+  resultOracle.innerHTML  = renderMana(esc(card.oracle_text || ''));
+  resultFlavor.innerHTML  = renderMana(esc(card.flavor_text || ''));
+  resultFlavor.style.display = card.flavor_text ? '' : 'none';
+
+  const parts = [];
+  if (card.power != null)   parts.push(`P/T: ${card.power}/${card.toughness}`);
+  if (card.loyalty != null) parts.push(`Loyalty: ${card.loyalty}`);
+  resultStats.textContent = parts.join('  ');
+
+  await loadImage(card, resultImage, resultPlaceholder);
+}
+
 embedType.addEventListener('change', () => {
-  const isCombo = embedType.value === 'combo';
-  comboNote.classList.toggle('hidden', !isCombo);
-  if (isCombo) {
-    similarBtn.disabled = true;
-  } else {
-    similarBtn.disabled = selectedCardId === null;
-  }
+  similarBtn.disabled = selectedCardId === null;
 });
 
 similarBtn.addEventListener('click', async () => {
@@ -121,17 +164,10 @@ similarBtn.addEventListener('click', async () => {
 
   simResults.textContent = 'Searching…';
 
-  let res;
-  if (type === 'combo') {
-    const card = await window.api.getCard(selectedCardId);
-    res = await window.api.searchCombo({ oracleText: card.oracle_text, limit });
-  } else {
-    res = await window.api.searchSimilar({ id: selectedCardId, embeddingType: type, limit });
-  }
+  const res = await window.api.searchSimilar({ id: selectedCardId, embeddingType: type, limit });
 
   if (res && res.error) {
     simResults.textContent = `Error: ${res.error}`;
-    if (type === 'combo') comboNote.classList.remove('hidden');
     return;
   }
 
@@ -140,6 +176,9 @@ similarBtn.addEventListener('click', async () => {
 
 function simTextField(card, type) {
   if (type === 'flavor') return card.flavor_text || card.oracle_text || '';
+  if (type === 'ability') return card.oracle_text || '';
+  if (type === 'name') return card.face_name || '';
+  if (type === 'profile') return card.type_line || '';
   return card.oracle_text || '';
 }
 
@@ -163,7 +202,7 @@ function renderSimResults(cards, type) {
     item.addEventListener('click', () => {
       document.querySelectorAll('.sim-item').forEach(el => el.classList.remove('active'));
       item.classList.add('active');
-      showImage(card);
+      showResult(card);
     });
     simResults.appendChild(item);
   }
@@ -185,10 +224,18 @@ function renderMana(cost) {
   });
 }
 
-document.getElementById('card-detail').addEventListener('click', () => {
-  if (queryCard) {
-    document.querySelectorAll('.sim-item').forEach(el => el.classList.remove('active'));
-    showImage(queryCard);
+
+printingSelect.addEventListener('change', async () => {
+  const opt = printingSelect.options[printingSelect.selectedIndex];
+  const id = opt.value;
+  const uri = opt.dataset.imageUri;
+  if (uri) {
+    const localPath = await window.api.getImage(id, uri);
+    if (localPath) {
+      cardImage.src = `cardimg://${localPath}`;
+      cardImage.style.display = 'block';
+      cardPlaceholder.style.display = 'none';
+    }
   }
 });
 

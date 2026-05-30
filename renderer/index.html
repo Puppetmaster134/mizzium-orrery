@@ -7,29 +7,8 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div id="app">
-
-    <!-- LEFT PANE: search -->
-    <div id="left-pane">
-      <div id="search-bar">
-        <input id="search-input" type="text" placeholder="Search cards…" autocomplete="off" />
-        <button id="search-btn">Search</button>
-      </div>
-
-
-      <div id="collapse-wrap">
-        <label><input type="checkbox" id="collapse-dupes" checked /> Collapse duplicates</label>
-      </div>
-
-      <div id="results-list"></div>
-
-      <div id="settings-footer">
-        <button id="settings-btn">&#9881; Settings</button>
-      </div>
-    </div>
-
-    <!-- SETTINGS PANEL (overlay) -->
-    <div id="settings-panel" class="hidden">
+  <!-- SETTINGS PANEL (overlay, outside grid) -->
+  <div id="settings-panel" class="hidden">
       <div id="settings-inner">
         <div id="settings-title">Database Path</div>
         <div id="settings-row">
@@ -44,41 +23,75 @@
       </div>
     </div>
 
-    <!-- MIDDLE PANE: card detail + similarity -->
-    <div id="right-pane">
-      <div id="card-detail">
-        <div id="card-name"></div>
-        <div id="card-mana"></div>
-        <div id="card-type"></div>
-        <div id="card-oracle"></div>
-        <div id="card-flavor"></div>
-        <div id="card-stats"></div>
+  <div id="app">
+
+    <!-- LEFT PANE: search -->
+    <div id="left-pane">
+      <div id="search-bar">
+        <input id="search-input" type="text" placeholder="Search cards…" autocomplete="off" />
+        <button id="search-btn">Search</button>
+      </div>
+
+
+<div id="results-list"></div>
+
+      <div id="settings-footer">
+        <button id="settings-btn">&#9881; Settings</button>
+      </div>
+    </div>
+
+    <!-- MIDDLE PANE: query card image + detail + similarity -->
+    <div id="middle-pane">
+      <div id="query-card">
+        <div id="card-image-col">
+          <div id="card-image-wrap">
+            <img id="card-image" alt="" />
+            <div id="card-image-placeholder">No image</div>
+          </div>
+          <select id="printing-select" class="hidden"></select>
+        </div>
+        <div id="card-detail">
+          <div id="card-name"></div>
+          <div id="card-mana"></div>
+          <div id="card-type"></div>
+          <div id="card-oracle"></div>
+          <div id="card-flavor"></div>
+          <div id="card-stats"></div>
+        </div>
       </div>
 
       <div id="similarity-controls">
         <select id="embed-type">
           <option value="oracle">Oracle</option>
           <option value="flavor">Flavor</option>
-          <option value="mechanic">Mechanic</option>
-          <option value="combo">Combo</option>
+          <option value="name">Name</option>
+          <option value="profile">Profile</option>
+          <option value="ability">Ability</option>
         </select>
-        <input id="result-count" type="number" min="1" max="100" value="10" />
+        <input id="result-count" type="number" min="1" max="100" value="5" />
         <button id="similar-btn" disabled>Find Similar</button>
-        <span id="combo-note" class="hidden">Combo mode requires encodeComboQuery to be implemented.</span>
       </div>
 
       <div id="similarity-results"></div>
     </div>
 
-    <!-- RIGHT PANE: card image -->
-    <div id="image-pane">
-      <div id="card-image-wrap">
-        <img id="card-image" alt="" />
-        <div id="card-image-placeholder">No image</div>
+    <!-- RIGHT PANE: selected result card detail -->
+    <div id="result-pane">
+      <div id="result-image-wrap">
+        <img id="result-image" alt="" />
+        <div id="result-image-placeholder">Select a result</div>
+      </div>
+      <div id="result-detail">
+        <div id="result-name"></div>
+        <div id="result-mana"></div>
+        <div id="result-type"></div>
+        <div id="result-oracle"></div>
+        <div id="result-flavor"></div>
+        <div id="result-stats"></div>
       </div>
     </div>
 
-  </div>
+  </div><!-- #app -->
   <script src="renderer.js"></script>
 </body>
 </html>
