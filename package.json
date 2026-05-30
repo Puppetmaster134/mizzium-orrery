@@ -1,8 +1,8 @@
 {
   "name": "mizzium-orrery",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Magic: The Gathering card search and similarity explorer",
-  "author": "bdzimmerman91@gmail.com",
+  "author": "Brian Zimmerman",
   "main": "main.js",
   "scripts": {
     "start": "cross-env LD_LIBRARY_PATH=node_modules/electron/dist electron .",
