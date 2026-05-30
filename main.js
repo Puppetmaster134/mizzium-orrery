@@ -40,7 +40,7 @@ async function initDB(overridePath) {
   const dbPath = overridePath
     || settings.dbPath
     || process.env.LANCEDB_PATH
-    || path.join(app.getAppPath(), 'data', 'cards.lance');
+    || path.join(app.getPath('userData'), 'data', 'cards.lance');
   const dbDir = path.dirname(dbPath);
   const tableName = path.basename(dbPath).replace('.lance', '');
   db = await lancedb.connect(dbDir);
