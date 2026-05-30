@@ -194,3 +194,42 @@ document.getElementById('card-detail').addEventListener('click', () => {
 
 searchBtn.addEventListener('click', doSearch);
 searchInput.addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
+
+// ── Settings panel ─────────────────────────────────────────────────────────────
+const settingsBtn       = document.getElementById('settings-btn');
+const settingsPanel     = document.getElementById('settings-panel');
+const settingsPathInput = document.getElementById('settings-path-input');
+const settingsBrowseBtn = document.getElementById('settings-browse-btn');
+const settingsConnectBtn= document.getElementById('settings-connect-btn');
+const settingsCancelBtn = document.getElementById('settings-cancel-btn');
+const settingsStatus    = document.getElementById('settings-status');
+
+settingsBtn.addEventListener('click', async () => {
+  const s = await window.api.getSettings();
+  settingsPathInput.value = s.dbPath || '';
+  settingsStatus.textContent = '';
+  settingsStatus.className = '';
+  settingsPanel.classList.remove('hidden');
+});
+
+settingsCancelBtn.addEventListener('click', () => {
+  settingsPanel.classList.add('hidden');
+});
+
+settingsBrowseBtn.addEventListener('click', async () => {
+  const chosen = await window.api.openDirectory();
+  if (chosen) settingsPathInput.value = chosen;
+});
+
+settingsConnectBtn.addEventListener('click', async () => {
+  settingsStatus.textContent = 'Connecting…';
+  settingsStatus.className = '';
+  const result = await window.api.setSettings({ dbPath: settingsPathInput.value.trim() });
+  if (result.ok) {
+    settingsStatus.textContent = 'Connected.';
+    settingsStatus.className = 'ok';
+  } else {
+    settingsStatus.textContent = `Error: ${result.error}`;
+    settingsStatus.className = 'error';
+  }
+});

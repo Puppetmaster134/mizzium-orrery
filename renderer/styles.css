@@ -189,6 +189,58 @@ button:disabled { opacity: 0.4; cursor: default; }
 .mana-sym { width: 14px; height: 14px; vertical-align: middle; margin: 0 1px; }
 #card-mana .mana-sym { width: 18px; height: 18px; }
 
+/* ── Settings ──────────────────────────────── */
+#settings-footer {
+  padding: 6px 10px;
+  border-top: 1px solid var(--border);
+}
+#settings-btn {
+  width: 100%;
+  font-size: 11px;
+  padding: 4px 8px;
+  text-align: left;
+}
+
+#settings-panel {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+#settings-inner {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 20px;
+  width: 480px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+#settings-title { font-size: 14px; font-weight: 700; }
+#settings-row {
+  display: flex;
+  gap: 6px;
+}
+#settings-path-input {
+  flex: 1;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 5px 8px;
+  border-radius: 3px;
+  outline: none;
+  font-size: 12px;
+}
+#settings-path-input:focus { border-color: var(--accent); }
+#settings-actions { display: flex; gap: 8px; }
+#settings-status { font-size: 12px; min-height: 16px; }
+#settings-status.ok    { color: var(--accent); }
+#settings-status.error { color: var(--rarity-m); }
+
 /* Scrollbar */
 ::-webkit-scrollbar        { width: 6px; }
 ::-webkit-scrollbar-track  { background: transparent; }

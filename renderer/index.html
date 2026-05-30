@@ -22,6 +22,26 @@
       </div>
 
       <div id="results-list"></div>
+
+      <div id="settings-footer">
+        <button id="settings-btn">&#9881; Settings</button>
+      </div>
+    </div>
+
+    <!-- SETTINGS PANEL (overlay) -->
+    <div id="settings-panel" class="hidden">
+      <div id="settings-inner">
+        <div id="settings-title">Database Path</div>
+        <div id="settings-row">
+          <input id="settings-path-input" type="text" placeholder="Path to cards.lance directory" />
+          <button id="settings-browse-btn">Browse…</button>
+        </div>
+        <div id="settings-actions">
+          <button id="settings-connect-btn">Connect</button>
+          <button id="settings-cancel-btn">Cancel</button>
+        </div>
+        <div id="settings-status"></div>
+      </div>
     </div>
 
     <!-- MIDDLE PANE: card detail + similarity -->

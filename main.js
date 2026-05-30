@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, protocol, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, nativeImage, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const https = require('https');
@@ -10,6 +10,22 @@ let cardsTable;
 
 const VECTOR_COLUMNS = ['oracle_vector', 'flavor_vector', 'mechanic_vector', 'combo_vector'];
 
+function getSettingsPath() {
+  return path.join(app.getPath('userData'), 'settings.json');
+}
+
+function loadSettings() {
+  try {
+    return JSON.parse(fs.readFileSync(getSettingsPath(), 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+function saveSettings(settings) {
+  fs.writeFileSync(getSettingsPath(), JSON.stringify(settings, null, 2));
+}
+
 function serializeRow(row) {
   const out = { ...row };
   for (const col of VECTOR_COLUMNS) delete out[col];
@@ -18,9 +34,13 @@ function serializeRow(row) {
   ));
 }
 
-async function initDB() {
-  lancedb = await import('@lancedb/lancedb');
-  const dbPath = process.env.LANCEDB_PATH || path.join(app.getAppPath(), 'data', 'cards.lance');
+async function initDB(overridePath) {
+  lancedb = lancedb || await import('@lancedb/lancedb');
+  const settings = loadSettings();
+  const dbPath = overridePath
+    || settings.dbPath
+    || process.env.LANCEDB_PATH
+    || path.join(app.getAppPath(), 'data', 'cards.lance');
   const dbDir = path.dirname(dbPath);
   const tableName = path.basename(dbPath).replace('.lance', '');
   db = await lancedb.connect(dbDir);
@@ -67,6 +87,24 @@ app.whenReady().then(async () => {
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
+});
+
+// ── settings ───────────────────────────────────────────────────────────────────
+ipcMain.handle('settings:get', () => loadSettings());
+
+ipcMain.handle('settings:set', async (_event, settings) => {
+  try {
+    await initDB(settings.dbPath);
+    saveSettings(settings);
+    return { ok: true };
+  } catch (err) {
+    return { error: err.message };
+  }
+});
+
+ipcMain.handle('dialog:openDirectory', async () => {
+  const { canceled, filePaths } = await dialog.showOpenDialog({ properties: ['openDirectory'] });
+  return canceled ? null : filePaths[0];
 });
 
 // ── search:text ────────────────────────────────────────────────────────────────
