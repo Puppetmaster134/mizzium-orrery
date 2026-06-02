@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, protocol, nativeImage, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, nativeImage, dialog, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const https = require('https');
@@ -121,8 +121,14 @@ app.whenReady().then(async () => {
   try {
     await initDB();
   } catch (err) {
-    log('initDB ERROR:', err.message);
-    console.warn('No DB loaded on startup:', err.message);
+    log('initDB failed, retrying in 3s:', err.message);
+    await new Promise(r => setTimeout(r, 3000));
+    try {
+      await initDB();
+    } catch (err2) {
+      log('initDB ERROR:', err2.message);
+      console.warn('No DB loaded on startup:', err2.message);
+    }
   }
   createWindow();
   app.on('activate', () => {
@@ -188,6 +194,8 @@ ipcMain.handle('settings:set', async (_event, settings) => {
     return { error: err.message };
   }
 });
+
+ipcMain.handle('shell:openExternal', (_event, url) => shell.openExternal(url));
 
 ipcMain.handle('dialog:openDirectory', async () => {
   const { canceled, filePaths } = await dialog.showOpenDialog({ properties: ['openDirectory'] });
@@ -484,8 +492,8 @@ async function checkAndDownloadDB() {
       log('extraction done, dbPath =', dbPath);
       saveSettings({ ...loadSettings(), dbPath });
 
-      // Give the OS a moment to finish flushing extracted files before LanceDB opens them
-      await new Promise(r => setTimeout(r, 500));
+      // Wait for the OS to finish flushing extracted files before LanceDB opens them
+      await new Promise(r => setTimeout(r, 3000));
 
       progressWin.close();
       return;

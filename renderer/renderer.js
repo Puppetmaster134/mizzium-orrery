@@ -75,7 +75,7 @@ async function selectCard(id) {
   const card = await window.api.getCard(id);
   if (!card || card.error) return;
 
-  cardName.textContent  = card.face_name || '';
+  cardName.innerHTML = `<a class="scryfall-link" href="#" data-name="${esc(card.face_name)}">${esc(card.face_name)}</a>`;
   cardMana.innerHTML    = renderMana(card.mana_cost);
   cardType.textContent  = card.type_line || '';
   cardOracle.innerHTML  = renderMana(esc(card.oracle_text || ''));
@@ -118,7 +118,7 @@ async function loadImage(card, imgEl, placeholderEl) {
   if (card && card.image_uri) {
     const localPath = await window.api.getImage(card.id, card.image_uri);
     if (localPath) {
-      imgEl.src = `cardimg://${localPath}`;
+      imgEl.src = `cardimg://${localPath.replace(/\\/g, '/')}`;
       imgEl.style.display = 'block';
       placeholderEl.style.display = 'none';
     }
@@ -138,7 +138,7 @@ function clearResultPane() {
 }
 
 async function showResult(card) {
-  resultName.textContent  = card.face_name || '';
+  resultName.innerHTML = `<a class="scryfall-link" href="#" data-name="${esc(card.face_name)}">${esc(card.face_name)}</a>`;
   resultMana.innerHTML    = renderMana(card.mana_cost);
   resultType.textContent  = card.type_line || '';
   resultOracle.innerHTML  = renderMana(esc(card.oracle_text || ''));
@@ -232,11 +232,19 @@ printingSelect.addEventListener('change', async () => {
   if (uri) {
     const localPath = await window.api.getImage(id, uri);
     if (localPath) {
-      cardImage.src = `cardimg://${localPath}`;
+      cardImage.src = `cardimg://${localPath.replace(/\\/g, '/')}`;
       cardImage.style.display = 'block';
       cardPlaceholder.style.display = 'none';
     }
   }
+});
+
+document.addEventListener('click', e => {
+  const link = e.target.closest('.scryfall-link');
+  if (!link) return;
+  e.preventDefault();
+  const name = link.dataset.name;
+  window.api.openExternal(`https://scryfall.com/search?q=!"${encodeURIComponent(name)}"`);
 });
 
 searchBtn.addEventListener('click', doSearch);
