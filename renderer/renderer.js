@@ -75,7 +75,9 @@ async function selectCard(id) {
   const card = await window.api.getCard(id);
   if (!card || card.error) return;
 
-  cardName.innerHTML = `<a class="scryfall-link" href="#" data-name="${esc(card.face_name)}">${esc(card.face_name)}</a>`;
+  cardName.textContent = card.face_name || '';
+  document.getElementById('card-scryfall').innerHTML = card.face_name
+    ? `<a class="scryfall-link" href="#" data-name="${esc(card.face_name)}">[Open in Scryfall]</a>` : '';
   cardMana.innerHTML    = renderMana(card.mana_cost);
   cardType.textContent  = card.type_line || '';
   cardOracle.innerHTML  = renderMana(esc(card.oracle_text || ''));
@@ -138,7 +140,9 @@ function clearResultPane() {
 }
 
 async function showResult(card) {
-  resultName.innerHTML = `<a class="scryfall-link" href="#" data-name="${esc(card.face_name)}">${esc(card.face_name)}</a>`;
+  resultName.textContent = card.face_name || '';
+  document.getElementById('result-scryfall').innerHTML = card.face_name
+    ? `<a class="scryfall-link" href="#" data-name="${esc(card.face_name)}">[Open in Scryfall]</a>` : '';
   resultMana.innerHTML    = renderMana(card.mana_cost);
   resultType.textContent  = card.type_line || '';
   resultOracle.innerHTML  = renderMana(esc(card.oracle_text || ''));

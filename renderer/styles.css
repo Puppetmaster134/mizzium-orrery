@@ -176,8 +176,8 @@ button:disabled { opacity: 0.4; cursor: default; }
   overflow-y: auto;
 }
 #result-name   { font-size: 17px; font-weight: 700; }
-.scryfall-link { color: inherit; text-decoration: none; }
-.scryfall-link:hover { text-decoration: underline; cursor: pointer; }
+.scryfall-link { color: var(--text-dim); text-decoration: none; font-size: 11px; }
+.scryfall-link:hover { color: var(--accent); cursor: pointer; }
 #result-mana   { font-size: 13px; }
 #result-type   { font-style: italic; font-size: 13px; color: var(--text-dim); }
 #result-oracle { white-space: pre-wrap; font-size: 13px; margin-top: 6px; }
