@@ -24,7 +24,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Create GitHub Release
         run: |
-          gh release create "v${{ github.event.inputs.version }}" `
+          gh release create "app-v${{ github.event.inputs.version }}" `
             --title "Mizzium Orrery v${{ github.event.inputs.version }}" `
             --notes "Windows installer for Mizzium Orrery v${{ github.event.inputs.version }}" `
             dist/*.exe

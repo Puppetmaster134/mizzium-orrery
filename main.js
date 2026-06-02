@@ -449,7 +449,7 @@ async function checkAndDownloadDB() {
   if (settings.dbPath) { log('checkAndDownloadDB: dbPath already set, skipping'); return; }
 
   const { version } = require('./package.json');
-  const DB_ZIP_URL = `https://github.com/Puppetmaster134/mizzium-orrery/releases/download/v${version}/cards.lance.zip`;
+  const DB_ZIP_URL = `https://github.com/Puppetmaster134/mizzium-orrery/releases/download/db-v${version}/cards.lance.zip`;
   const userData = app.getPath('userData');
   log('checkAndDownloadDB: url =', DB_ZIP_URL);
 
