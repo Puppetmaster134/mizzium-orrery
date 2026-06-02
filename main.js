@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const https = require('https');
 const http = require('http');
+const AdmZip = require('adm-zip');
 
 let lancedb;
 let db;
@@ -97,12 +98,12 @@ app.whenReady().then(async () => {
     }
   });
 
+  await checkAndDownloadDB();
   try {
     await initDB();
   } catch (err) {
     console.warn('No DB loaded on startup:', err.message);
   }
-
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -340,16 +341,27 @@ ipcMain.handle('image:get', async (_event, id, uri) => {
   }
 });
 
-function downloadFile(url, dest) {
+function downloadFile(url, dest, onProgress) {
   return new Promise((resolve, reject) => {
     const proto = url.startsWith('https') ? https : http;
     const file = fs.createWriteStream(dest);
     proto.get(url, res => {
+      if (res.statusCode === 301 || res.statusCode === 302 || res.statusCode === 307 || res.statusCode === 308) {
+        file.close();
+        fs.unlink(dest, () => {});
+        return downloadFile(res.headers.location, dest, onProgress).then(resolve, reject);
+      }
       if (res.statusCode !== 200) {
         file.close();
         fs.unlink(dest, () => {});
         return reject(new Error(`HTTP ${res.statusCode}`));
       }
+      const total = parseInt(res.headers['content-length'], 10) || 0;
+      let downloaded = 0;
+      res.on('data', chunk => {
+        downloaded += chunk.length;
+        onProgress?.(downloaded, total);
+      });
       res.pipe(file);
       file.on('finish', () => file.close(resolve));
     }).on('error', err => {
@@ -358,4 +370,87 @@ function downloadFile(url, dest) {
       reject(err);
     });
   });
+}
+
+function createProgressWindow() {
+  const win = new BrowserWindow({
+    width: 420,
+    height: 180,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    title: 'Mizzium Orrery — First Launch',
+    webPreferences: {
+      nodeIntegration: true,
+      contextIsolation: false,
+    },
+  });
+  win.setMenuBarVisibility(false);
+  const html = `<!DOCTYPE html><html><head><style>
+    body{font-family:sans-serif;display:flex;flex-direction:column;
+         align-items:center;justify-content:center;height:100vh;margin:0;background:#1a1a2e;color:#e0e0e0;}
+    progress{width:80%;height:18px;accent-color:#7b61ff;}
+    #status{margin-top:8px;font-size:13px;opacity:.8;}
+    p{margin:0 0 12px;font-size:14px;}
+  </style></head><body>
+    <p>Downloading database, please wait…</p>
+    <progress id="bar" value="0" max="100"></progress>
+    <p id="status">Starting…</p>
+    <script>
+      const {ipcRenderer}=require('electron');
+      ipcRenderer.on('progress',(_,{downloaded,total})=>{
+        const dlMB=(downloaded/1048576).toFixed(1);
+        const totMB=total?(total/1048576).toFixed(1):'?';
+        document.getElementById('bar').value=total?(downloaded/total*100):0;
+        document.getElementById('status').textContent=dlMB+' MB / '+totMB+' MB';
+      });
+    </script>
+  </body></html>`;
+  win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+  return win;
+}
+
+async function checkAndDownloadDB() {
+  const settings = loadSettings();
+  if (settings.dbPath) return;
+
+  const { version } = require('./package.json');
+  const DB_ZIP_URL = `https://github.com/Puppetmaster134/mizzium-orrery/releases/download/v${version}/cards.lance.zip`;
+  const userData = app.getPath('userData');
+  const zipDest = path.join(userData, 'cards.lance.zip');
+
+  const progressWin = createProgressWindow();
+
+  // eslint-disable-next-line no-constant-condition
+  while (true) {
+    try {
+      await downloadFile(DB_ZIP_URL, zipDest, (downloaded, total) => {
+        if (!progressWin.isDestroyed()) {
+          progressWin.webContents.send('progress', { downloaded, total });
+        }
+      });
+
+      const zip = new AdmZip(zipDest);
+      zip.extractAllTo(userData, true);
+      fs.unlinkSync(zipDest);
+
+      const dbPath = path.join(userData, 'cards.lance');
+      saveSettings({ ...loadSettings(), dbPath });
+
+      progressWin.close();
+      return;
+    } catch (err) {
+      try { fs.unlinkSync(zipDest); } catch { /* already gone */ }
+      const { response } = await dialog.showMessageBox(progressWin, {
+        type: 'error',
+        title: 'Download Failed',
+        message: `Failed to download the database:\n${err.message}`,
+        buttons: ['Retry', 'Quit'],
+        defaultId: 0,
+        cancelId: 1,
+      });
+      if (response === 1) { app.quit(); return; }
+    }
+  }
 }
