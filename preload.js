@@ -10,4 +10,5 @@ contextBridge.exposeInMainWorld('api', {
   getSettings:   ()             => ipcRenderer.invoke('settings:get'),
   setSettings:   (settings)     => ipcRenderer.invoke('settings:set', settings),
   openDirectory: ()             => ipcRenderer.invoke('dialog:openDirectory'),
+  openFile:      (opts)         => ipcRenderer.invoke('dialog:openFile', opts),
 });

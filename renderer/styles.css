@@ -284,6 +284,9 @@ button:disabled { opacity: 0.4; cursor: default; }
 #settings-status { font-size: 12px; min-height: 16px; }
 #settings-status.ok    { color: var(--accent); }
 #settings-status.error { color: var(--rarity-m); }
+#settings-log-row { margin-top: 10px; display: flex; align-items: center; gap: 6px; }
+#settings-log-label { font-size: 11px; color: var(--text-dim); white-space: nowrap; }
+#settings-log-input { flex: 1; }
 
 /* Scrollbar */
 ::-webkit-scrollbar        { width: 6px; }

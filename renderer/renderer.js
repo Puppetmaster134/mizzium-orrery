@@ -243,17 +243,20 @@ searchBtn.addEventListener('click', doSearch);
 searchInput.addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
 
 // ── Settings panel ─────────────────────────────────────────────────────────────
-const settingsBtn       = document.getElementById('settings-btn');
-const settingsPanel     = document.getElementById('settings-panel');
-const settingsPathInput = document.getElementById('settings-path-input');
-const settingsBrowseBtn = document.getElementById('settings-browse-btn');
-const settingsConnectBtn= document.getElementById('settings-connect-btn');
-const settingsCancelBtn = document.getElementById('settings-cancel-btn');
-const settingsStatus    = document.getElementById('settings-status');
+const settingsBtn        = document.getElementById('settings-btn');
+const settingsPanel      = document.getElementById('settings-panel');
+const settingsPathInput  = document.getElementById('settings-path-input');
+const settingsBrowseBtn  = document.getElementById('settings-browse-btn');
+const settingsConnectBtn = document.getElementById('settings-connect-btn');
+const settingsCancelBtn  = document.getElementById('settings-cancel-btn');
+const settingsStatus     = document.getElementById('settings-status');
+const settingsLogInput   = document.getElementById('settings-log-input');
+const settingsLogBrowse  = document.getElementById('settings-log-browse-btn');
 
 settingsBtn.addEventListener('click', async () => {
   const s = await window.api.getSettings();
   settingsPathInput.value = s.dbPath || '';
+  settingsLogInput.value = s._logPath || '';
   settingsStatus.textContent = '';
   settingsStatus.className = '';
   settingsPanel.classList.remove('hidden');
@@ -268,10 +271,18 @@ settingsBrowseBtn.addEventListener('click', async () => {
   if (chosen) settingsPathInput.value = chosen;
 });
 
+settingsLogBrowse.addEventListener('click', async () => {
+  const chosen = await window.api.openFile({ title: 'Choose log file location', defaultName: 'debug.log' });
+  if (chosen) settingsLogInput.value = chosen;
+});
+
 settingsConnectBtn.addEventListener('click', async () => {
   settingsStatus.textContent = 'Connecting…';
   settingsStatus.className = '';
-  const result = await window.api.setSettings({ dbPath: settingsPathInput.value.trim() });
+  const result = await window.api.setSettings({
+    dbPath: settingsPathInput.value.trim(),
+    logPath: settingsLogInput.value.trim() || undefined,
+  });
   if (result.ok) {
     settingsStatus.textContent = 'Connected.';
     settingsStatus.className = 'ok';

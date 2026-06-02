@@ -5,6 +5,17 @@ const https = require('https');
 const http = require('http');
 const AdmZip = require('adm-zip');
 
+let logPath = path.join(app.getPath('userData'), 'debug.log');
+function log(...args) {
+  const line = `${new Date().toISOString()} ${args.join(' ')}\n`;
+  process.stdout.write(line);
+  try { fs.appendFileSync(logPath, line); } catch { /* ignore */ }
+}
+function initLogPath() {
+  const s = loadSettings();
+  if (s.logPath) logPath = s.logPath;
+}
+
 let lancedb;
 let db;
 let tables = {};  // { cards, oracle, name, profile, flavor, abilities }
@@ -55,8 +66,10 @@ async function initDB(overridePath) {
 
   if (!dbPath) throw new Error('No database path configured. Please set the database path in Settings.');
 
+  log('initDB: dbPath =', dbPath);
   const dbDir = path.dirname(dbPath);
   const base = path.basename(dbPath).replace('.lance', '');
+  log('initDB: dbDir =', dbDir, '| base =', base);
   db = await lancedb.connect(dbDir);
   tables.cards     = await db.openTable(base);
   tables.oracle    = await openTable(base + '_oracle');
@@ -64,6 +77,7 @@ async function initDB(overridePath) {
   tables.profile   = await openTable(base + '_profile');
   tables.flavor    = await openTable(base + '_flavor');
   tables.abilities = await openTable(base + '_abilities');
+  log('initDB: all tables loaded');
 }
 
 function createWindow() {
@@ -87,13 +101,18 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 app.whenReady().then(async () => {
+  initLogPath();
+  log('app ready | platform =', process.platform, '| userData =', app.getPath('userData'));
+
   protocol.handle('cardimg', (request) => {
     const raw = decodeURIComponent(request.url.slice('cardimg://'.length));
     const filePath = raw.replace(/^\/([A-Za-z]:)/, '$1');
+    log('cardimg: raw =', raw, '| filePath =', filePath);
     try {
       const data = fs.readFileSync(filePath);
       return new Response(data, { headers: { 'Content-Type': 'image/jpeg' } });
-    } catch {
+    } catch (err) {
+      log('cardimg: ERROR', err.message);
       return new Response(null, { status: 404 });
     }
   });
@@ -102,6 +121,7 @@ app.whenReady().then(async () => {
   try {
     await initDB();
   } catch (err) {
+    log('initDB ERROR:', err.message);
     console.warn('No DB loaded on startup:', err.message);
   }
   createWindow();
@@ -156,11 +176,12 @@ async function annSearch(tbl, vector, excludeNames, limit) {
 }
 
 // ── settings ───────────────────────────────────────────────────────────────────
-ipcMain.handle('settings:get', () => loadSettings());
+ipcMain.handle('settings:get', () => ({ ...loadSettings(), _logPath: logPath }));
 
 ipcMain.handle('settings:set', async (_event, settings) => {
   try {
     await initDB(settings.dbPath);
+    if (settings.logPath) logPath = settings.logPath;
     saveSettings(settings);
     return { ok: true };
   } catch (err) {
@@ -171,6 +192,16 @@ ipcMain.handle('settings:set', async (_event, settings) => {
 ipcMain.handle('dialog:openDirectory', async () => {
   const { canceled, filePaths } = await dialog.showOpenDialog({ properties: ['openDirectory'] });
   return canceled ? null : filePaths[0];
+});
+
+ipcMain.handle('dialog:openFile', async (_event, { title, defaultName } = {}) => {
+  const userData = app.getPath('userData');
+  const { canceled, filePath } = await dialog.showSaveDialog({
+    title: title || 'Choose file',
+    defaultPath: path.join(userData, defaultName || 'debug.log'),
+    filters: [{ name: 'Log files', extensions: ['log', 'txt'] }, { name: 'All files', extensions: ['*'] }],
+  });
+  return canceled ? null : filePath;
 });
 
 // ── search:text ────────────────────────────────────────────────────────────────
@@ -333,10 +364,12 @@ ipcMain.handle('image:get', async (_event, id, uri) => {
   fs.mkdirSync(cacheDir, { recursive: true });
   const cachePath = path.join(cacheDir, `${id}.jpg`);
   if (fs.existsSync(cachePath)) return cachePath;
+  log('image:get downloading', uri, '→', cachePath);
   try {
     await downloadFile(uri, cachePath);
     return cachePath;
-  } catch {
+  } catch (err) {
+    log('image:get ERROR', id, err.message);
     return null;
   }
 });
@@ -413,11 +446,22 @@ function createProgressWindow() {
 
 async function checkAndDownloadDB() {
   const settings = loadSettings();
-  if (settings.dbPath) return;
+  if (settings.dbPath) { log('checkAndDownloadDB: dbPath already set, skipping'); return; }
 
   const { version } = require('./package.json');
   const DB_ZIP_URL = `https://github.com/Puppetmaster134/mizzium-orrery/releases/download/v${version}/cards.lance.zip`;
   const userData = app.getPath('userData');
+  log('checkAndDownloadDB: url =', DB_ZIP_URL);
+
+  const { canceled, filePaths } = await dialog.showOpenDialog({
+    title: 'Choose where to save the Mizzium Orrery database',
+    defaultPath: userData,
+    properties: ['openDirectory', 'createDirectory'],
+    buttonLabel: 'Save here',
+  });
+  if (canceled) { app.quit(); return; }
+  const installDir = filePaths[0];
+
   const zipDest = path.join(userData, 'cards.lance.zip');
 
   const progressWin = createProgressWindow();
@@ -431,16 +475,22 @@ async function checkAndDownloadDB() {
         }
       });
 
+      log('download complete, extracting to', installDir);
       const zip = new AdmZip(zipDest);
-      zip.extractAllTo(userData, true);
+      zip.extractAllTo(installDir, true);
       fs.unlinkSync(zipDest);
 
-      const dbPath = path.join(userData, 'cards.lance');
+      const dbPath = path.join(installDir, 'cards.lance');
+      log('extraction done, dbPath =', dbPath);
       saveSettings({ ...loadSettings(), dbPath });
+
+      // Give the OS a moment to finish flushing extracted files before LanceDB opens them
+      await new Promise(r => setTimeout(r, 500));
 
       progressWin.close();
       return;
     } catch (err) {
+      log('checkAndDownloadDB ERROR:', err.message);
       try { fs.unlinkSync(zipDest); } catch { /* already gone */ }
       const { response } = await dialog.showMessageBox(progressWin, {
         type: 'error',
